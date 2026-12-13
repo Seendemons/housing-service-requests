@@ -1,5 +1,7 @@
 package ru.housing.requests
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -11,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -66,9 +69,9 @@ fun RequestsScreen(screen: Screen, account: AccountViewModel) {
             if (screen is Screen.DraftForm) {
                 DraftFormContent(
                     form = screen,
-                    onSave = { location, description ->
-                        account.saveDraft(screen.draftId, location, description)
-                    },
+                    onChange = account::changeDraft,
+                    onSave = { account.saveDraft(screen) },
+                    onLatest = { account.openLatest(screen) },
                     onCancel = { account.cancelDraftForm(screen.draftId) },
                 )
                 return@Column
@@ -121,27 +124,27 @@ fun RequestsScreen(screen: Screen, account: AccountViewModel) {
         }
     }
 }
+
 @Composable
 private fun DraftFormContent(
     form: Screen.DraftForm,
-    onSave: (String, String) -> Unit,
+    onChange: (Screen.DraftForm) -> Unit,
+    onSave: () -> Unit,
+    onLatest: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    var location by remember(form.draftId, form.initialLocation) { mutableStateOf(form.initialLocation) }
-    var description by remember(form.draftId, form.initialDescription) { mutableStateOf(form.initialDescription) }
     var submitted by remember { mutableStateOf(false) }
-
-    val cleanLocation = location.trim()
-    val cleanDescription = description.trim()
-
-    val locationError = when {
-        cleanLocation.isEmpty() -> R.string.error_location_empty
-        cleanLocation.length < 5 -> R.string.error_location_short
+    val location = form.location.trim()
+    val description = form.description.trim()
+    val locationError = form.locationError ?: when {
+        form.mapAddress == null && location.isEmpty() -> stringResource(R.string.error_location_empty)
+        location.codePointCount(0, location.length) > 255 -> stringResource(R.string.error_location_long)
         else -> null
     }
-    val descriptionError = when {
-        cleanDescription.isEmpty() -> R.string.error_description_empty
-        cleanDescription.length < 10 -> R.string.error_description_short
+    val descriptionError = form.descriptionError ?: when {
+        description.isEmpty() -> stringResource(R.string.error_description_empty)
+        description.codePointCount(0, description.length) > 10000 ->
+            stringResource(R.string.error_description_long)
         else -> null
     }
 
@@ -160,43 +163,65 @@ private fun DraftFormContent(
         Title(heading)
         Caption(stringResource(R.string.draft_note))
 
+        if (form.conflict) {
+            Text(stringResource(R.string.draft_conflict), color = MaterialTheme.colorScheme.error)
+            val context = LocalContext.current
+            OutlinedButton(onClick = {
+                val text = listOfNotNull(form.mapAddress, form.location, form.description)
+                    .filter { it.isNotBlank() }.joinToString("\n")
+                context.getSystemService(ClipboardManager::class.java)
+                    ?.setPrimaryClip(ClipData.newPlainText(heading, text))
+            }) { Text(stringResource(R.string.copy_changes)) }
+        }
+        form.error?.takeUnless { it == R.string.draft_conflict }?.let {
+            Text(stringResource(it), color = MaterialTheme.colorScheme.error)
+        }
+        form.mapAddress?.let { Field(R.string.selected_house, it) }
+
         OutlinedTextField(
-            value = location,
-            onValueChange = { location = it },
+            value = form.location,
+            onValueChange = { onChange(form.copy(location = it, locationError = null)) },
+            readOnly = form.conflict,
             label = { Text(stringResource(R.string.location)) },
-            placeholder = { Text(stringResource(R.string.location_hint)) },
-            isError = submitted && locationError != null,
-            supportingText = if (submitted && locationError != null) {
-                { Text(stringResource(locationError)) }
+            placeholder = {
+                Text(stringResource(if (form.mapAddress == null) R.string.location_hint else R.string.extra_hint))
+            },
+            isError = (submitted || form.locationError != null) && locationError != null,
+            supportingText = if ((submitted || form.locationError != null) && locationError != null) {
+                { Text(locationError) }
             } else null,
             modifier = Modifier.fillMaxWidth(),
             minLines = 2,
+            maxLines = 3,
         )
 
         OutlinedTextField(
-            value = description,
-            onValueChange = { description = it },
+            value = form.description,
+            onValueChange = { onChange(form.copy(description = it, descriptionError = null)) },
+            readOnly = form.conflict,
             label = { Text(stringResource(R.string.description)) },
             placeholder = { Text(stringResource(R.string.description_hint)) },
-            isError = submitted && descriptionError != null,
-            supportingText = if (submitted && descriptionError != null) {
-                { Text(stringResource(descriptionError)) }
+            isError = (submitted || form.descriptionError != null) && descriptionError != null,
+            supportingText = if ((submitted || form.descriptionError != null) && descriptionError != null) {
+                { Text(descriptionError) }
             } else null,
             modifier = Modifier.fillMaxWidth(),
             minLines = 4,
+            maxLines = 8,
         )
 
         Button(
             onClick = {
-                submitted = true
-                if (locationError == null && descriptionError == null) {
-                    onSave(cleanLocation, cleanDescription)
+                if (form.conflict) onLatest()
+                else {
+                    submitted = true
+                    if (locationError == null && descriptionError == null) onSave()
                 }
             },
             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
             shape = MaterialTheme.shapes.medium,
         ) {
-            Text(stringResource(R.string.save_draft))
+            Text(stringResource(if (form.conflict) R.string.open_latest else R.string.save_draft))
         }
 
         OutlinedButton(

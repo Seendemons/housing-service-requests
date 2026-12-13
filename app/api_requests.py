@@ -1,25 +1,33 @@
 """Список, карточка и черновики заявок жителя для Android."""
 
+from dataclasses import replace
 from datetime import UTC, datetime
-from typing import Annotated
 
-from fastapi import APIRouter, Header, HTTPException, Request, Response
-from pydantic import BaseModel
+from fastapi import APIRouter, HTTPException, Request, Response
+from pydantic import BaseModel, Field
 
 from app import drafts
-from app.auth import check_csrf
 from app.errors import Conflict, InvalidInput
-from app.models import RequestStatus, Role, User
-from app.requests import get_own_draft, get_request, list_requests, request_history
-from app.web.access import DB, RequestID, current_session, require_account
+from app.models import RequestStatus, Role, ServiceRequest, User
+from app.requests import (
+    MAX_ID,
+    get_own_draft,
+    get_request,
+    list_requests,
+    request_history,
+)
+from app.web.access import DB, RequestID, require_account
 
 router = APIRouter(prefix="/api/resident/requests")
-Csrf = Annotated[str, Header(alias="X-CSRF-Token")]
 
 
 class DraftPayload(BaseModel):
     location: str
     description: str
+
+
+class DraftUpdate(DraftPayload):
+    text_revision: int = Field(strict=True, ge=0, le=MAX_ID)
 
 
 class RequestSummary(BaseModel):
@@ -51,6 +59,9 @@ class HistoryEntry(BaseModel):
 
 
 class RequestDetail(RequestSummary):
+    location: str
+    map_address: str | None
+    text_revision: int
     description: str
     created_at: datetime
     executor: ExecutorInfo | None
@@ -65,27 +76,22 @@ def as_utc(value: datetime) -> datetime:
     return value.astimezone(UTC)
 
 
-def resident_account(request: Request, response: Response, db: DB):
+def resident(request: Request, response: Response, db: DB) -> User:
     response.headers["Cache-Control"] = "no-store"
     token = request.headers.get("X-CSRF-Token", "")
-    if request.method == "PUT":
-        session = current_session(request, db)
-        if session is not None:
-            check_csrf(session, token)
-    return require_account(request, db, Role.RESIDENT, csrf_token=token, redirect=False)
+    return require_account(
+        request, db, Role.RESIDENT, csrf_token=token, redirect=False
+    ).user
 
 
-
-
-def resident(request: Request, response: Response, db: DB) -> User:
-    return resident_account(request, response, db).user
-
-
-def build_detail(db: DB, item) -> RequestDetail:
+def build_detail(db: DB, item: ServiceRequest) -> RequestDetail:
     return RequestDetail(
         id=item.id,
         status=item.status,
         display_location=item.display_location,
+        location=item.location,
+        map_address=item.map_address,
+        text_revision=item.text_revision,
         description=item.description,
         created_at=as_utc(item.created_at),
         executor=ExecutorInfo.model_validate(item.executor, from_attributes=True)
@@ -129,7 +135,7 @@ def create_draft(
     db: DB,
     payload: DraftPayload,
 ) -> RequestDetail:
-    user = resident_account(request, response, db).user
+    user = resident(request, response, db)
     try:
         request_id = drafts.create_draft(
             db, user, drafts.DraftInput(payload.location, payload.description)
@@ -137,7 +143,6 @@ def create_draft(
     except InvalidInput as exc:
         raise HTTPException(422, detail=exc.errors) from exc
     return build_detail(db, get_request(db, user, request_id))
-
 
 
 @router.get("/{request_id}")
@@ -154,21 +159,20 @@ def update_draft(
     response: Response,
     db: DB,
     request_id: RequestID,
-    payload: DraftPayload,
+    payload: DraftUpdate,
 ) -> RequestDetail:
-    account = resident_account(request, response, db)
-    user = resident_account(request, response, db).user
+    user = resident(request, response, db)
     draft = get_own_draft(db, user, request_id)
+    # Устаревшие уточнения нельзя проверять относительно другого дома.
+    if payload.text_revision != draft.text_revision:
+        raise Conflict("Черновик уже изменён. Ваши правки не сохранены.")
+    data = replace(
+        drafts.DraftInput.from_draft(draft),
+        location=payload.location,
+        description=payload.description,
+    )
     try:
-        drafts.edit_draft(
-            db,
-            user,
-            request_id,
-            drafts.DraftInput(payload.location, payload.description),
-            draft.text_revision,
-        )
+        drafts.edit_draft(db, user, request_id, data, payload.text_revision)
     except InvalidInput as exc:
         raise HTTPException(422, detail=exc.errors) from exc
-    except Conflict as exc:
-        raise HTTPException(409, detail=str(exc)) from exc
     return build_detail(db, get_request(db, user, request_id))

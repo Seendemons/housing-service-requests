@@ -59,9 +59,13 @@
     <string name="location_hint">Улица, дом, подъезд, этаж или квартира</string>
     <string name="description_hint">Опишите неисправность и где именно она возникла</string>
     <string name="error_location_empty">Укажите местоположение</string>
-    <string name="error_location_short">Укажите адрес подробнее (минимум 5 символов)</string>
+    <string name="error_location_long">Укажите не более 255 символов</string>
     <string name="error_description_empty">Опишите проблему</string>
-    <string name="error_description_short">Опишите проблему подробнее (минимум 10 символов)</string>
+    <string name="error_description_long">Укажите не более 10 000 символов</string>
     <string name="validation_failed">Проверьте правильность заполнения полей</string>
-
+    <string name="selected_house">Выбранный дом</string>
+    <string name="extra_hint">Подъезд, этаж или квартира (необязательно)</string>
+    <string name="draft_conflict">Черновик уже изменён. Ваши правки не сохранены. Скопируйте их перед открытием свежей версии.</string>
+    <string name="copy_changes">Скопировать правки</string>
+    <string name="open_latest">Открыть свежую версию</string>
 </resources>

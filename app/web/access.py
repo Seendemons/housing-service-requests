@@ -48,6 +48,6 @@ def require_account(
         raise LoginRequired
     if role is not None:
         auth.require_role(session.user, role)
-    if request.method == "POST":
+    if request.method in ("POST", "PUT"):
         auth.check_csrf(session, csrf_token)
     return Account(session.user, session.csrf_token)

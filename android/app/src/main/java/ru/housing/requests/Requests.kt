@@ -24,6 +24,9 @@ data class HistoryEvent(
 
 data class RequestDetail(
     val summary: RequestSummary,
+    val location: String,
+    val mapAddress: String?,
+    val textRevision: Int,
     val description: String,
     val created: String,
     val executor: String?,
@@ -69,6 +72,9 @@ fun JSONObject.requestDetail(): RequestDetail {
     }
     return RequestDetail(
         summary = summary(),
+        location = getString("location"),
+        mapAddress = optional("map_address"),
+        textRevision = getInt("text_revision"),
         description = getString("description"),
         created = createdDate(),
         executor = executor,

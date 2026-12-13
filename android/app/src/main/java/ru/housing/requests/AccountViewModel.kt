@@ -25,9 +25,14 @@ sealed interface Screen {
     data class DraftForm(
         val login: String,
         val draftId: Int? = null,
-        val initialLocation: String = "",
-        val initialDescription: String = "",
+        val textRevision: Int = 0,
+        val mapAddress: String? = null,
+        val location: String = "",
+        val description: String = "",
         val error: Int? = null,
+        val locationError: String? = null,
+        val descriptionError: String? = null,
+        val conflict: Boolean = false,
     ) : Screen
     data class Failure(val message: Int, val requestId: Int?) : Screen
 }
@@ -51,7 +56,14 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         if (busy) return
         if (signedIn) {
             val current = screen
-            if (current is Screen.DraftForm) return
+            if (current is Screen.DraftForm) {
+                runRequest(form = current) {
+                    val saved = cookie ?: throw ApiError(R.string.expired)
+                    val checked = withContext(Dispatchers.IO) { ResidentApi.session(saved) }
+                    if (cookie == saved) showSession(checked, form = current)
+                }
+                return
+            }
             val id = when (current) {
                 is Screen.Detail -> current.request.summary.id
                 is Screen.Failure -> current.requestId
@@ -88,8 +100,10 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         screen = Screen.DraftForm(
             login = login,
             draftId = detail.summary.id,
-            initialLocation = detail.summary.location,
-            initialDescription = detail.description,
+            textRevision = detail.textRevision,
+            mapAddress = detail.mapAddress,
+            location = detail.location,
+            description = detail.description,
         )
     }
 
@@ -97,17 +111,27 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         showRequests(draftId)
     }
 
-    fun saveDraft(draftId: Int?, location: String, description: String) = runRequest(draftId) {
+    fun changeDraft(form: Screen.DraftForm) {
+        if (!busy) screen = form.copy(error = null)
+    }
+
+    fun saveDraft(form: Screen.DraftForm) = runRequest(form = form) {
         val current = session ?: throw ApiError(R.string.expired)
-        val login = current.login ?: throw ApiError(R.string.expired)
         val saved = withContext(Dispatchers.IO) {
-            if (draftId == null) {
-                ResidentApi.createDraft(current, location.trim(), description.trim())
+            if (form.draftId == null) {
+                ResidentApi.createDraft(current, form.location, form.description)
             } else {
-                ResidentApi.updateDraft(current, draftId, location.trim(), description.trim())
+                ResidentApi.updateDraft(
+                    current, form.draftId, form.textRevision, form.location, form.description,
+                )
             }
         }
-        if (session === current) screen = Screen.Detail(login, saved)
+        if (session === current) screen = Screen.Detail(form.login, saved)
+    }
+
+    fun openLatest(form: Screen.DraftForm) = runRequest(form = form) {
+        val current = session ?: throw ApiError(R.string.expired)
+        loadRequests(current, form.draftId)
     }
 
     private suspend fun loadRequests(current: Session, requestId: Int?) {
@@ -156,7 +180,9 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         cookie = null
     }
 
-    private suspend fun showSession(current: Session, requestId: Int? = null) {
+    private suspend fun showSession(
+        current: Session, requestId: Int? = null, form: Screen.DraftForm? = null,
+    ) {
         expiration?.cancel()
         session = current
         if (current.login == null) {
@@ -171,13 +197,28 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
             clearSession()
             screen = Screen.Login(R.string.expired)
         }
-        loadRequests(current, requestId)
+        if (form != null && form.login == current.login) screen = form
+        else loadRequests(current, requestId)
     }
 
-    private fun runRequest(requestId: Int? = null, block: suspend () -> Unit) {
+    private fun runRequest(
+        requestId: Int? = null,
+        form: Screen.DraftForm? = null,
+        block: suspend () -> Unit,
+    ) {
         if (busy) return
         busy = true
         screen = Screen.Loading
+        fun fail(error: ApiError) {
+            // Таймер мог завершить сессию, пока сервер готовил ответ.
+            if (form != null && !signedIn) return
+            screen = form?.copy(
+                error = error.messageId,
+                locationError = error.locationError,
+                descriptionError = error.descriptionError,
+                conflict = form.conflict || error.messageId == R.string.draft_conflict,
+            ) ?: Screen.Failure(error.messageId, requestId)
+        }
         viewModelScope.launch {
             try {
                 block()
@@ -188,12 +229,12 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                         clearSession()
                         screen = Screen.Login(error.messageId)
                     }
-                    else -> screen = Screen.Failure(error.messageId, requestId)
+                    else -> fail(error)
                 }
             } catch (_: IOException) {
-                screen = Screen.Failure(R.string.offline, requestId)
+                fail(ApiError(R.string.offline))
             } catch (_: JSONException) {
-                screen = Screen.Failure(R.string.unexpected, requestId)
+                fail(ApiError(R.string.unexpected))
             } finally {
                 busy = false
             }

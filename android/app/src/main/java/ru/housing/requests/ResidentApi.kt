@@ -8,7 +8,11 @@ import org.json.JSONObject
 
 class Session(val cookie: String, val csrf: String, val login: String?, val seconds: Long)
 
-class ApiError(val messageId: Int) : IOException()
+class ApiError(
+    val messageId: Int,
+    val locationError: String? = null,
+    val descriptionError: String? = null,
+) : IOException()
 
 object ResidentApi {
     private const val SERVER = "http://localhost:8000/api"
@@ -55,8 +59,11 @@ object ResidentApi {
             .first.requestDetail()
     }
 
-    fun updateDraft(account: Session, id: Int, location: String, description: String): RequestDetail {
+    fun updateDraft(
+        account: Session, id: Int, revision: Int, location: String, description: String,
+    ): RequestDetail {
         val body = JSONObject().put("location", location).put("description", description)
+            .put("text_revision", revision)
         val detail = request("resident/requests/$id", account.cookie, account.csrf, body, "PUT")
             .first.requestDetail()
         if (detail.summary.id != id) throw ApiError(R.string.unexpected)
@@ -95,7 +102,6 @@ object ResidentApi {
             if (csrf != null) {
                 connection.requestMethod = method ?: "POST"
                 connection.setRequestProperty("X-CSRF-Token", csrf)
-                connection.setRequestProperty("Origin", "http://localhost:8000")
             }
 
             if (body != null) {
@@ -111,7 +117,17 @@ object ResidentApi {
             }
             if (status == 401 && path == "login") throw ApiError(R.string.invalid_credentials)
             if (status == 401) throw ApiError(R.string.expired)
-            if (status == 422) throw ApiError(R.string.validation_failed)
+            if (status == 409 && method == "PUT") throw ApiError(R.string.draft_conflict)
+            if (status == 422 && path.startsWith("resident/requests")) {
+                val fields = connection.errorStream?.bufferedReader()?.use {
+                    JSONObject(it.readText()).optJSONObject("detail")
+                }
+                throw ApiError(
+                    R.string.validation_failed,
+                    fields?.optString("location")?.takeIf { it.isNotBlank() },
+                    fields?.optString("description")?.takeIf { it.isNotBlank() },
+                )
+            }
             if (status == 404 && path.startsWith("resident/requests/")) {
                 throw ApiError(R.string.request_missing)
             }
