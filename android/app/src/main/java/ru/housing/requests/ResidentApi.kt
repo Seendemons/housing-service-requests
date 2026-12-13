@@ -12,10 +12,13 @@ class ApiError(
     val messageId: Int,
     val locationError: String? = null,
     val descriptionError: String? = null,
+    val reason: String? = null,
 ) : IOException()
 
 object ResidentApi {
-    private const val SERVER = "http://localhost:8000/api"
+    const val HOST = "http://localhost:8000"
+    private const val SERVER = "$HOST/api"
+    private const val REQUESTS = "resident/requests"
     private val token = Regex("[A-Za-z0-9_-]{43}")
 
     fun checkConnection() {
@@ -45,29 +48,69 @@ object ResidentApi {
     }
 
     fun requests(cookie: String): List<RequestSummary> =
-        request("resident/requests", cookie).first.requestList()
+        request(REQUESTS, cookie).first.requestList()
 
     fun detail(cookie: String, id: Int): RequestDetail {
-        val detail = request("resident/requests/$id", cookie).first.requestDetail()
-        if (detail.summary.id != id) throw ApiError(R.string.unexpected)
-        return detail
+        return request("$REQUESTS/$id", cookie).first.requestDetail().forId(id)
     }
 
-    fun createDraft(account: Session, location: String, description: String): RequestDetail {
-        val body = JSONObject().put("location", location).put("description", description)
-        return request("resident/requests", account.cookie, account.csrf, body, "POST")
-            .first.requestDetail()
+    fun saveDraft(account: Session, form: Screen.DraftForm): RequestDetail {
+        val body = JSONObject().put("location", form.location).put("description", form.description)
+        // Если дом не менялся, сервер восстановит его из БД, включая найденные координаты.
+        if (form.houseChanged) {
+            body.put("map_address_id", form.house?.id.orEmpty())
+            body.put("address_token", form.house?.token)
+        }
+        val id = form.draftId
+        if (id == null) {
+            return request(REQUESTS, account.cookie, account.csrf, body).first.requestDetail()
+        }
+        body.put("text_revision", form.textRevision)
+        return request("$REQUESTS/$id", account.cookie, account.csrf, body, "PUT")
+            .first.requestDetail().forId(id)
     }
 
-    fun updateDraft(
-        account: Session, id: Int, revision: Int, location: String, description: String,
-    ): RequestDetail {
-        val body = JSONObject().put("location", location).put("description", description)
-            .put("text_revision", revision)
-        val detail = request("resident/requests/$id", account.cookie, account.csrf, body, "PUT")
-            .first.requestDetail()
-        if (detail.summary.id != id) throw ApiError(R.string.unexpected)
-        return detail
+    fun houses(account: Session): List<House> {
+        val items = request("$REQUESTS/addresses", account.cookie).first.getJSONArray("houses")
+        return List(items.length()) { items.getJSONObject(it).house() }
+    }
+
+    fun nearest(account: Session, lat: Double, lon: Double): House? {
+        val point = JSONObject().put("latitude", lat).put("longitude", lon)
+        return request("$REQUESTS/address-lookup", account.cookie, account.csrf, point)
+            .first.optJSONObject("house")?.house()
+    }
+
+    fun check(account: Session, id: Int) =
+        request("$REQUESTS/$id/check-ai", account.cookie, account.csrf).first.requestDetail().forId(id)
+
+    fun submit(account: Session, id: Int, manual: Boolean): RequestDetail {
+        val body = JSONObject().put("mode", if (manual) "manual" else "checked")
+        return request("$REQUESTS/$id/submit", account.cookie, account.csrf, body)
+            .first.requestDetail().forId(id)
+    }
+
+    fun deleteDraft(account: Session, id: Int) {
+        request("$REQUESTS/$id/delete", account.cookie, account.csrf)
+    }
+
+    fun deleteFile(account: Session, id: Int, file: Attachment) =
+        request("$REQUESTS/$id/attachments/${file.id}/delete", account.cookie, account.csrf)
+            .first.requestDetail().forId(id)
+
+    fun upload(account: Session, id: Int, source: FileTransfer) =
+        request("$REQUESTS/$id/attachments", account.cookie, account.csrf, upload = source)
+            .first.requestDetail().forId(id)
+
+    fun download(account: Session, id: Int, file: Attachment, target: FileTransfer) {
+        request("$REQUESTS/$id/attachments/${file.id}", account.cookie, download = {
+            target.download(it, file)
+        })
+    }
+
+    private fun RequestDetail.forId(id: Int): RequestDetail {
+        if (summary.id != id) throw ApiError(R.string.unexpected)
+        return this
     }
 
     private fun readSession(data: JSONObject, cookie: String?): Session {
@@ -90,11 +133,18 @@ object ResidentApi {
         csrf: String? = null,
         body: JSONObject? = null,
         method: String? = null,
+        upload: FileTransfer? = null,
+        download: ((HttpURLConnection) -> Unit)? = null,
     ): Pair<JSONObject, String?> {
         val connection = URL("$SERVER/$path").openConnection() as HttpURLConnection
         try {
             connection.connectTimeout = 3000
-            connection.readTimeout = 5000
+            connection.readTimeout = when {
+                path.endsWith("/check-ai") -> 60_000
+                path.endsWith("/address-lookup") -> 15_000
+                upload != null || download != null -> 30_000
+                else -> 5_000
+            }
             connection.instanceFollowRedirects = false
             connection.useCaches = false
             connection.setRequestProperty("Accept", "application/json")
@@ -104,6 +154,7 @@ object ResidentApi {
                 connection.setRequestProperty("X-CSRF-Token", csrf)
             }
 
+            upload?.upload(connection)
             if (body != null) {
                 val bytes = body.toString().toByteArray()
                 connection.doOutput = true
@@ -115,15 +166,27 @@ object ResidentApi {
             if (path == "logout" && (status == 204 || status == 401)) {
                 return JSONObject() to null
             }
+            if (status == 204 && path.endsWith("/delete") && !path.contains("/attachments/")) {
+                return JSONObject() to null
+            }
             if (status == 401 && path == "login") throw ApiError(R.string.invalid_credentials)
             if (status == 401) throw ApiError(R.string.expired)
             if (status == 409 && method == "PUT") throw ApiError(R.string.draft_conflict)
-            if (status == 422 && path.startsWith("resident/requests")) {
+            if (status == 409) throw ApiError(R.string.submit_conflict)
+            if (status == 413) throw ApiError(R.string.file_large)
+            if (status == 422 && upload != null) {
+                val reason = connection.errorStream?.bufferedReader()?.use {
+                    JSONObject(it.readText()).optString("detail")
+                }
+                throw ApiError(R.string.file_error, reason = reason)
+            }
+            if (status == 422 && path.startsWith(REQUESTS)) {
                 val fields = connection.errorStream?.bufferedReader()?.use {
                     JSONObject(it.readText()).optJSONObject("detail")
                 }
                 throw ApiError(
-                    R.string.validation_failed,
+                    if (fields?.has("map_address_id") == true) R.string.invalid_house
+                    else R.string.validation_failed,
                     fields?.optString("location")?.takeIf { it.isNotBlank() },
                     fields?.optString("description")?.takeIf { it.isNotBlank() },
                 )
@@ -143,6 +206,10 @@ object ResidentApi {
             }
             if (status >= 500) throw ApiError(R.string.server_error)
             if (status != 200 || path == "logout") throw ApiError(R.string.unexpected)
+            if (download != null) {
+                download(connection)
+                return JSONObject() to null
+            }
             val data = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
             val updated = connection.getHeaderField("Set-Cookie")?.let { header ->
                 val session = try {

@@ -22,15 +22,34 @@ data class HistoryEvent(
     val comment: String?,
 )
 
+data class Attachment(val id: Int, val name: String, val type: String)
+
+data class House(
+    val id: String,
+    val address: String,
+    val latitude: Double,
+    val longitude: Double,
+    val token: String? = null,
+)
+
+fun JSONObject.house() = House(
+    getString("id"), getString("address"), getDouble("latitude"), getDouble("longitude"),
+    optional("token"),
+)
+
+enum class Review { Unchecked, NeedsDetails, Ready, Unavailable }
+
 data class RequestDetail(
     val summary: RequestSummary,
     val location: String,
-    val mapAddress: String?,
+    val house: House?,
+    val review: Review,
+    val questions: List<String>,
     val textRevision: Int,
     val description: String,
     val created: String,
     val executor: String?,
-    val attachments: List<String>,
+    val attachments: List<Attachment>,
     val closingComment: String?,
     val history: List<HistoryEvent>,
 )
@@ -64,6 +83,7 @@ fun JSONObject.requestList(): List<RequestSummary> {
 }
 
 fun JSONObject.requestDetail(): RequestDetail {
+    val questions = getJSONArray("ai_questions")
     val files = getJSONArray("attachments")
     val events = getJSONArray("history")
     val executor = optJSONObject("executor")?.let {
@@ -73,12 +93,25 @@ fun JSONObject.requestDetail(): RequestDetail {
     return RequestDetail(
         summary = summary(),
         location = getString("location"),
-        mapAddress = optional("map_address"),
+        house = optional("map_address")?.let {
+            House(getString("map_address_id"), it, getDouble("latitude"), getDouble("longitude"))
+        },
+        review = when (optional("ai_check_status")) {
+            null -> Review.Unchecked
+            "needs_details" -> Review.NeedsDetails
+            "ready" -> Review.Ready
+            "unavailable" -> Review.Unavailable
+            else -> throw ApiError(R.string.unexpected)
+        },
+        questions = List(questions.length()) { questions.getString(it) },
         textRevision = getInt("text_revision"),
         description = getString("description"),
         created = createdDate(),
         executor = executor,
-        attachments = List(files.length()) { files.getJSONObject(it).getString("filename") },
+        attachments = List(files.length()) { index ->
+            val file = files.getJSONObject(index)
+            Attachment(file.getInt("id"), file.getString("filename"), file.getString("media_type"))
+        },
         closingComment = optional("closing_comment"),
         history = List(events.length()) { index ->
             val event = events.getJSONObject(index)

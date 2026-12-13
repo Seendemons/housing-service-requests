@@ -90,7 +90,7 @@ private fun HousingApp(account: AccountViewModel) {
             ) {
                 when (screen) {
                     Screen.Loading -> {
-                        Text(stringResource(R.string.checking), style = MaterialTheme.typography.headlineSmall)
+                        Text(stringResource(account.loadingMessage), style = MaterialTheme.typography.headlineSmall)
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
                     Screen.Home -> {
@@ -106,6 +106,7 @@ private fun HousingApp(account: AccountViewModel) {
                         Heading(screen.message, error = true)
                         val details = when (screen.message) {
                             R.string.request_missing -> R.string.missing_details
+                            R.string.submit_conflict -> R.string.reload_detail
                             R.string.offline -> R.string.offline_details
                             R.string.server_error -> R.string.server_details
                             else -> R.string.unexpected_details

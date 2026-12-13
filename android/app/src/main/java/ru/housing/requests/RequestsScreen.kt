@@ -69,6 +69,7 @@ fun RequestsScreen(screen: Screen, account: AccountViewModel) {
             if (screen is Screen.DraftForm) {
                 DraftFormContent(
                     form = screen,
+                    account = account,
                     onChange = account::changeDraft,
                     onSave = { account.saveDraft(screen) },
                     onLatest = { account.openLatest(screen) },
@@ -112,13 +113,21 @@ fun RequestsScreen(screen: Screen, account: AccountViewModel) {
                             }
                         }
                     }
-                } else if (detail != null) {
-                    item { Details(detail, onEdit = { account.openEditDraft(detail) }) }
+                } else if (screen is Screen.Detail) {
+                    val request = screen.request
+                    val draft = request.summary.status == RequestStatus.Draft
+                    screen.error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
+                    screen.notice?.let { item { Text(stringResource(it)) } }
+                    item { Details(request, onEdit = { account.openEditDraft(request) }) }
+                    if (draft) item { DraftActions(request, account) }
+                    item { Attachments(request, account) }
+                    if (draft) item { DeleteDraft(account) }
+                    item { HorizontalDivider() }
                     item { Text(stringResource(R.string.history), style = MaterialTheme.typography.titleLarge) }
-                    if (detail.history.isEmpty()) {
+                    if (request.history.isEmpty()) {
                         item { Caption(stringResource(R.string.no_history)) }
                     }
-                    items(detail.history) { event -> HistoryRow(event) }
+                    items(request.history) { event -> HistoryRow(event) }
                 }
             }
         }
@@ -128,6 +137,7 @@ fun RequestsScreen(screen: Screen, account: AccountViewModel) {
 @Composable
 private fun DraftFormContent(
     form: Screen.DraftForm,
+    account: AccountViewModel,
     onChange: (Screen.DraftForm) -> Unit,
     onSave: () -> Unit,
     onLatest: () -> Unit,
@@ -137,7 +147,7 @@ private fun DraftFormContent(
     val location = form.location.trim()
     val description = form.description.trim()
     val locationError = form.locationError ?: when {
-        form.mapAddress == null && location.isEmpty() -> stringResource(R.string.error_location_empty)
+        form.house == null && location.isEmpty() -> stringResource(R.string.error_location_empty)
         location.codePointCount(0, location.length) > 255 -> stringResource(R.string.error_location_long)
         else -> null
     }
@@ -167,7 +177,7 @@ private fun DraftFormContent(
             Text(stringResource(R.string.draft_conflict), color = MaterialTheme.colorScheme.error)
             val context = LocalContext.current
             OutlinedButton(onClick = {
-                val text = listOfNotNull(form.mapAddress, form.location, form.description)
+                val text = listOfNotNull(form.house?.address, form.location, form.description)
                     .filter { it.isNotBlank() }.joinToString("\n")
                 context.getSystemService(ClipboardManager::class.java)
                     ?.setPrimaryClip(ClipData.newPlainText(heading, text))
@@ -176,7 +186,13 @@ private fun DraftFormContent(
         form.error?.takeUnless { it == R.string.draft_conflict }?.let {
             Text(stringResource(it), color = MaterialTheme.colorScheme.error)
         }
-        form.mapAddress?.let { Field(R.string.selected_house, it) }
+        if (form.conflict) {
+            form.house?.let { Field(R.string.selected_house, it.address) }
+        } else {
+            AddressPicker(form.house, account) { house ->
+                onChange(form.copy(house = house, houseChanged = true, locationError = null))
+            }
+        }
 
         OutlinedTextField(
             value = form.location,
@@ -184,7 +200,7 @@ private fun DraftFormContent(
             readOnly = form.conflict,
             label = { Text(stringResource(R.string.location)) },
             placeholder = {
-                Text(stringResource(if (form.mapAddress == null) R.string.location_hint else R.string.extra_hint))
+                Text(stringResource(if (form.house == null) R.string.location_hint else R.string.extra_hint))
             },
             isError = (submitted || form.locationError != null) && locationError != null,
             supportingText = if ((submitted || form.locationError != null) && locationError != null) {
@@ -254,9 +270,6 @@ private fun Details(item: RequestDetail, onEdit: () -> Unit) {
         Field(R.string.executor, item.executor ?: stringResource(R.string.unassigned))
         Field(R.string.created_at, item.created)
         item.closingComment?.let { Field(R.string.closing_comment, it) }
-        Field(R.string.attachments, item.attachments.joinToString("\n").ifEmpty {
-            stringResource(R.string.no_files)
-        })
         HorizontalDivider()
     }
 }

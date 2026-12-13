@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src https://tile.openstreetmap.org data:">
+    <title>Карта домов</title>
+    <link rel="stylesheet" href="vendor/openlayers/ol.css">
+    <script defer src="vendor/openlayers/ol.js"></script>
+    <script defer src="android-map.js"></script>
+    <style>
+        body { margin: 0; background: #eef3fa; font: 16px sans-serif; }
+        #map { position: fixed; inset: 0; }
+        #message { position: absolute; bottom: 24px; background: white; padding: 8px; }
+        .house { width: 28px; height: 28px; border-radius: 50%; background: #2458d3;
+                 border: 2px solid white; color: white; box-shadow: 0 1px 4px #333; }
+        .house[aria-current=true] { background: #14714d; outline: 2px solid #14714d; }
+        .ol-zoom button { width: 36px; height: 36px; }
+    </style>
+</head>
+<body>
+<div id="map"></div>
+<div id="message" role="status">Если карта не загрузилась, выберите дом из списка или введите адрес вручную.</div>
+</body>
+</html>

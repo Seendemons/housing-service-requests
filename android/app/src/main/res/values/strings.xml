@@ -68,4 +68,44 @@
     <string name="draft_conflict">Черновик уже изменён. Ваши правки не сохранены. Скопируйте их перед открытием свежей версии.</string>
     <string name="copy_changes">Скопировать правки</string>
     <string name="open_latest">Открыть свежую версию</string>
+
+    <string name="review">Проверка заявки</string>
+    <string name="ai_hint">ИИ проверит, достаточно ли сведений о месте и проблеме.</string>
+    <string name="ai_questions">Дополните описание или адрес и проверьте заявку ещё раз.</string>
+    <string name="ai_ready">Данных достаточно для отправки.</string>
+    <string name="ai_failed">ИИ не ответил. Повторите проверку или передайте заявку диспетчеру без неё.</string>
+    <string name="check_ai">Проверить с ИИ</string>
+    <string name="retry_ai">Повторить проверку</string>
+    <string name="checking_ai">ИИ проверяет заявку…</string>
+    <string name="saving">Сохраняем изменения…</string>
+    <string name="complete_draft">Дополнить черновик</string>
+    <string name="send_checked">Отправить диспетчеру</string>
+    <string name="send_manual">Отправить без проверки</string>
+    <string name="send_warning">После отправки нельзя изменить заявку, её вложения или удалить её.</string>
+    <string name="submit_conflict">Условия отправки изменились</string>
+    <string name="reload_detail">Обновите карточку и проверьте результат проверки ИИ.</string>
+    <string name="delete_draft">Удалить черновик</string>
+    <string name="delete_warning">Черновик и все его вложения будут удалены. Восстановить их не получится.</string>
+    <string name="download">Скачать</string>
+    <string name="remove">Удалить</string>
+    <string name="delete_file">Удалить вложение</string>
+    <string name="add_file">Добавить файл</string>
+    <string name="file_hint">До 3 файлов. JPEG и PNG до 10 МБ, MP4 до 30 МБ. Добавляйте по одному.</string>
+    <string name="file_limit">Уже приложено 3 файла. Удалите один, чтобы добавить другой.</string>
+    <string name="file_large">Слишком большой файл. JPEG и PNG до 10 МБ, MP4 до 30 МБ.</string>
+    <string name="file_error">Не удалось передать файл. Проверьте связь и доступ к файлу.</string>
+    <string name="file_saved">Файл сохранён</string>
+    <string name="transferring">Передаём файл…</string>
+
+    <string name="invalid_house">Выберите дом ещё раз или введите адрес вручную.</string>
+    <string name="houses">Список домов</string>
+    <string name="manual_house">Ввести вручную</string>
+    <string name="map">Выбрать на карте</string>
+    <string name="map_help">Нажмите на метку или точку рядом с домом. Карту можно перемещать и масштабировать.</string>
+    <string name="map_error">Карта недоступна. Выберите дом из списка или введите адрес вручную.</string>
+    <string name="houses_error">Не удалось получить список домов. Можно ввести адрес вручную.</string>
+    <string name="looking_up">Ищем ближайший дом…</string>
+    <string name="no_house">Рядом не найден дом с номером. Нажмите в другом месте или введите адрес вручную.</string>
+    <string name="lookup_error">Поиск адреса недоступен. Выберите метку, дом из списка или введите адрес вручную.</string>
+    <string name="choose_house">Выбрать этот адрес</string>
 </resources>

@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
+from app import geocoding, ollama
 from app.auth import create_session
 from app.geocoding import FOUND_ADDRESS_ID, FoundAddress, sign_address
 from app.main import app
@@ -27,6 +28,7 @@ API = "/api/resident/requests"
 def client(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path / 'requests.db'}")
     Base.metadata.create_all(engine)
+    monkeypatch.setattr(app.state.settings, "attachments_dir", tmp_path / "uploads")
     factory = sessionmaker(engine)
     monkeypatch.setattr("app.database.get_session_factory", lambda: factory)
     with factory.begin() as db:
@@ -143,12 +145,17 @@ def test_web_draft_and_dispatcher_updates_visible_in_api(client, approve_ai):
         "display_location": "Санкт-Петербург, Пулковская ул., 6 к. 1, Подъезд 2",
         "location": "Подъезд 2",
         "map_address": "Санкт-Петербург, Пулковская ул., 6 к. 1",
+        "map_address_id": "pulkovskaya-6k1",
+        "latitude": 59.839419,
+        "longitude": 30.349989,
+        "ai_check_status": None,
+        "ai_questions": [],
         "text_revision": 0,
         "description": "Не горит лампа",
         "created_at": "2026-01-01T09:30:00Z",
         "executor": None,
         "closing_comment": None,
-        "attachments": [{"id": 1, "filename": "свет.jpg"}],
+        "attachments": [{"id": 1, "filename": "свет.jpg", "media_type": "image/jpeg"}],
         "history": [],
     }
     approve_ai(c, 1, csrf)
@@ -321,3 +328,205 @@ def test_android_writes_require_resident_csrf_and_own_draft(client, approve_ai):
     response = c.put(path, json=update, headers={"X-CSRF-Token": token})
     assert response.status_code == 404
     assert c.get(path).json()["description"] == fields["description"]
+
+
+DRAFT = {"location": "Подъезд 2", "description": "Нет света"}
+ITEM = f"{API}/1"
+FILES = f"{ITEM}/attachments"
+JPEG = {"file": ("свет.jpg", b"\xff\xd8\xff\xe0", "image/jpeg")}
+
+
+@pytest.fixture
+def draft(client):
+    c, factory = client
+    headers = {"X-CSRF-Token": sign_in(c, factory, 1)}
+    assert c.post(API, json=DRAFT, headers=headers).status_code == 200
+    return c, headers
+
+
+def test_questions_correction_and_checked_submission(draft, monkeypatch):
+    c, headers = draft
+    questions = ["На каком этаже?", "Какая лампа не горит?"]
+
+    def review(settings, **details):
+        enough = "этаж" in details["location"]
+        return ollama.ReviewResult(
+            enough_info=enough, questions=[] if enough else questions
+        )
+
+    monkeypatch.setattr(ollama, "review_request", review)
+    check = f"{ITEM}/check-ai"
+    send = f"{ITEM}/submit"
+    result = c.post(check, headers=headers).json()
+    assert result["ai_check_status"] == "needs_details"
+    assert result["ai_questions"] == questions
+    for mode in ("manual", "checked"):
+        assert c.post(send, headers=headers, json={"mode": mode}).status_code == 409
+    update = {**DRAFT, "location": "Подъезд 2, этаж 3", "text_revision": 0}
+    edited = c.put(ITEM, headers=headers, json=update).json()
+    assert edited["ai_check_status"] is None and edited["ai_questions"] == []
+    assert c.post(check, headers=headers).json()["ai_check_status"] == "ready"
+    assert c.post(send, headers=headers, json={"mode": "manual"}).status_code == 409
+    for _ in range(2):
+        result = c.post(send, headers=headers, json={"mode": "checked"}).json()
+        assert result["status"] == "new" and len(result["history"]) == 1
+    assert len(c.get(API).json()["requests"]) == 1
+    assert "Новая" in c.get("/resident/requests/1").text
+
+
+@pytest.mark.parametrize("retry", [True, False])
+def test_manual_requires_server_failure(draft, monkeypatch, retry):
+    c, headers = draft
+    send = f"{ITEM}/submit"
+    check = f"{ITEM}/check-ai"
+    manual = {"mode": "manual"}
+    assert c.post(send, headers=headers, json=manual).status_code == 409
+
+    def failure(*args, **kwargs):
+        raise ollama.OllamaError
+
+    monkeypatch.setattr(ollama, "review_request", failure)
+    assert c.post(check, headers=headers).json()["ai_check_status"] == "unavailable"
+    assert c.post(send, headers=headers, json={"mode": "checked"}).status_code == 409
+    if retry:
+        monkeypatch.setattr(
+            ollama,
+            "review_request",
+            lambda *a, **k: ollama.ReviewResult(enough_info=True, questions=[]),
+        )
+        assert c.post(check, headers=headers).json()["ai_check_status"] == "ready"
+    else:
+        assert c.post(send, headers=headers, json=manual).json()["status"] == "new"
+
+
+def test_map_list_lookup_and_manual_edit(client, monkeypatch, approve_ai):
+    c, factory = client
+    token = sign_in(c, factory, 1)
+    headers = {"X-CSRF-Token": token}
+    houses = c.get(f"{API}/addresses").json()["houses"]
+    assert len(houses) == 5
+    data = {**DRAFT, "location": "", "map_address_id": houses[2]["id"]}
+    created = c.post(API, json=data, headers=headers).json()
+    assert created["display_location"] == houses[2]["address"]
+    approve_ai(c, 1, token)
+    point = {"latitude": 59.9, "longitude": 30.4}
+    path = f"{API}/address-lookup"
+    monkeypatch.setattr(geocoding, "nearest_house", lambda lat, lon: None)
+    assert c.post(path, headers=headers, json=point).json() == {"house": None}
+
+    def error(lat, lon):
+        raise geocoding.GeocodingError
+
+    monkeypatch.setattr(geocoding, "nearest_house", error)
+    assert c.post(path, headers=headers, json=point).status_code == 503
+    assert c.post(path, json=point).status_code == 403
+    assert (
+        c.post(path, json={**point, "latitude": 91}, headers=headers).status_code == 422
+    )
+    found = FoundAddress(address="Мира, 7", **point)
+    monkeypatch.setattr(geocoding, "nearest_house", lambda lat, lon: found)
+    house = c.post(path, headers=headers, json=point).json()["house"]
+    data.update(map_address_id=house["id"], text_revision=0, address_token="invalid")
+    assert c.put(ITEM, headers=headers, json=data).status_code == 422
+    data["address_token"] = house["token"]
+    saved = c.put(ITEM, headers=headers, json=data).json()
+    assert saved["map_address"] == found.address and saved["ai_check_status"] is None
+    assert saved["latitude"] == found.latitude
+    assert found.address in c.get("/resident/requests/1").text
+    headers = {"X-CSRF-Token": sign_in(c, factory, 1)}
+    assert c.post(API, headers=headers, json=data).status_code == 422
+    data.update(map_address_id="", location="Улица Мира", text_revision=1)
+    cleared = c.put(ITEM, headers=headers, json=data).json()
+    assert cleared["map_address"] is None and cleared["latitude"] is None
+
+
+def test_upload_errors_removal_and_draft_deletion(draft, approve_ai, tmp_path):
+    c, headers = draft
+    approve_ai(c, 1, headers["X-CSRF-Token"])
+    for content, message in [
+        (b"fake", "JPEG"),
+        (b"\xff\xd8\xff" + bytes(10_000_000), "10 МБ"),
+        (b"\x00\x00\x00\x10ftypmp42" + bytes(30_000_000), "30 МБ"),
+    ]:
+        response = c.post(FILES, headers=headers, files={"file": ("x", content)})
+        assert response.status_code == 422 and message in response.json()["detail"]
+    png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR"
+    mp4 = b"\x00\x00\x00\x10ftypmp42\x00\x00\x00\x00"
+    files = [JPEG, {"file": ("фото.png", png)}, {"file": ("видео.mp4", mp4)}]
+    for upload in files:
+        result = c.post(FILES, headers=headers, files=upload).json()
+        assert result["ai_check_status"] == "ready"
+        file = result["attachments"][-1]
+        response = c.get(f"{FILES}/{file['id']}")
+        assert response.content == upload["file"][1]
+        assert response.headers["content-type"] == file["media_type"]
+    assert len(result["attachments"]) == 3
+    assert c.post(FILES, headers=headers, files=JPEG).status_code == 422
+    removed = c.post(f"{FILES}/1/delete", headers=headers).json()
+    assert removed["ai_check_status"] == "ready"
+    assert len(removed["attachments"]) == 2
+    assert c.get(f"{FILES}/1").status_code == 404
+    assert c.post(f"{ITEM}/delete", headers=headers).status_code == 204
+    assert c.get(ITEM).status_code == c.get("/resident/requests/1").status_code == 404
+    assert c.get(API).json()["requests"] == []
+    assert not list((tmp_path / "uploads").iterdir())
+
+
+def test_file_access_all_statuses_and_no_edits_after_submission(
+    draft, client, approve_ai
+):
+    c, headers = draft
+    _, factory = client
+    c.post(FILES, headers=headers, files=JPEG)
+    approve_ai(c, 1, headers["X-CSRF-Token"])
+    path = f"{FILES}/1"
+    web = "/requests/1/attachments/1"
+    with TestClient(app) as dispatcher, TestClient(app) as neighbor:
+        csrf = sign_in(dispatcher, factory, 3)
+        sign_in(neighbor, factory, 2)
+        for status in RequestStatus:
+            if status == RequestStatus.NEW:
+                c.post(f"{ITEM}/submit", headers=headers, json={"mode": "checked"})
+            elif status == RequestStatus.IN_PROGRESS:
+                dispatcher.post(
+                    "/dispatcher/requests/1/start",
+                    data={"csrf_token": csrf, "executor_id": 1},
+                )
+            elif status == RequestStatus.CLOSED:
+                dispatcher.post(
+                    "/dispatcher/requests/1/close",
+                    data={"csrf_token": csrf, "closing_comment": "Готово"},
+                )
+            assert c.get(ITEM).json()["status"] == status
+            assert c.get(path).content == JPEG["file"][1]
+            assert neighbor.get(path).status_code == 404
+            if status == RequestStatus.DRAFT:
+                assert dispatcher.get(web).status_code == 404
+                continue
+            assert dispatcher.get(web).content == JPEG["file"][1]
+            assert "Нет света" in dispatcher.get("/dispatcher/requests/1").text
+            assert c.post(FILES, headers=headers, files=JPEG).status_code == 404
+            for action in ("check-ai", "attachments/1/delete", "delete"):
+                assert c.post(f"{ITEM}/{action}", headers=headers).status_code == 404
+
+
+@pytest.mark.parametrize(
+    "action,params",
+    [
+        ("check-ai", {}),
+        ("submit", {"json": {"mode": "checked"}}),
+        ("attachments", {"files": JPEG}),
+        ("attachments/1/delete", {}),
+        ("delete", {}),
+    ],
+)
+def test_actions_require_csrf_role_and_owner(draft, client, action, params):
+    c, _ = draft
+    _, factory = client
+    path = f"{ITEM}/{action}"
+    assert c.post(path, **params).status_code == 403
+    for user, code in [(2, 404), (3, 403)]:
+        headers = {"X-CSRF-Token": sign_in(c, factory, user)}
+        assert c.post(path, headers=headers, **params).status_code == code
+    c.cookies.clear()
+    assert c.post(path, **params).status_code == 401

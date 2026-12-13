@@ -1,8 +1,11 @@
 package ru.housing.requests
 
 import android.app.Application
+import android.content.ContentResolver
 import android.content.Context
+import android.net.Uri
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
@@ -21,12 +24,18 @@ sealed interface Screen {
     data object Home : Screen
     data class Login(val error: Int? = null) : Screen
     data class Cabinet(val login: String, val requests: List<RequestSummary>) : Screen
-    data class Detail(val login: String, val request: RequestDetail) : Screen
+    data class Detail(
+        val login: String,
+        val request: RequestDetail,
+        val notice: Int? = null,
+        val error: String? = null,
+    ) : Screen
     data class DraftForm(
         val login: String,
         val draftId: Int? = null,
         val textRevision: Int = 0,
-        val mapAddress: String? = null,
+        val house: House? = null,
+        val houseChanged: Boolean = false,
         val location: String = "",
         val description: String = "",
         val error: Int? = null,
@@ -48,6 +57,8 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     private var expiration: Job? = null
     private var busy = false
 
+    var loadingMessage by mutableIntStateOf(R.string.checking)
+        private set
     var screen by mutableStateOf<Screen>(Screen.Loading)
         private set
     val signedIn get() = cookie != null
@@ -101,7 +112,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
             login = login,
             draftId = detail.summary.id,
             textRevision = detail.textRevision,
-            mapAddress = detail.mapAddress,
+            house = detail.house,
             location = detail.location,
             description = detail.description,
         )
@@ -117,16 +128,83 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveDraft(form: Screen.DraftForm) = runRequest(form = form) {
         val current = session ?: throw ApiError(R.string.expired)
-        val saved = withContext(Dispatchers.IO) {
-            if (form.draftId == null) {
-                ResidentApi.createDraft(current, form.location, form.description)
-            } else {
-                ResidentApi.updateDraft(
-                    current, form.draftId, form.textRevision, form.location, form.description,
-                )
+        val saved = withContext(Dispatchers.IO) { ResidentApi.saveDraft(current, form) }
+        if (session === current) screen = Screen.Detail(form.login, saved)
+    }
+
+    suspend fun houses() = mapRequest { ResidentApi.houses(it) }
+
+    suspend fun nearest(lat: Double, lon: Double) = mapRequest { ResidentApi.nearest(it, lat, lon) }
+
+    private suspend fun <T> mapRequest(load: (Session) -> T): T {
+        val current = session ?: throw ApiError(R.string.expired)
+        try {
+            return withContext(Dispatchers.IO) { load(current) }
+        } catch (error: ApiError) {
+            if (session === current && error.messageId in listOf(R.string.expired, R.string.wrong_role)) {
+                clearSession()
+                screen = Screen.Login(error.messageId)
+            }
+            throw error
+        }
+    }
+
+    fun check() = changeDetail(R.string.checking_ai, change = ResidentApi::check)
+
+    fun submit(manual: Boolean) = changeDetail { current, id ->
+        ResidentApi.submit(current, id, manual)
+    }
+
+    fun deleteFile(file: Attachment) = changeDetail { current, id ->
+        ResidentApi.deleteFile(current, id, file)
+    }
+
+    fun deleteDraft() {
+        val detail = screen as? Screen.Detail ?: return
+        runRequest(detail.request.summary.id) {
+            val current = session ?: throw ApiError(R.string.expired)
+            withContext(Dispatchers.IO) { ResidentApi.deleteDraft(current, detail.request.summary.id) }
+            if (session === current) loadRequests(current, null)
+        }
+    }
+
+    fun transfer(uri: Uri, download: Attachment? = null) {
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT) return
+        val detail = screen as? Screen.Detail ?: return
+        val files = FileTransfer(getApplication<Application>().contentResolver, uri)
+        val notice = if (download != null) R.string.file_saved else null
+        changeDetail(R.string.transferring, notice) { current, id ->
+            try {
+                if (download == null) {
+                    ResidentApi.upload(current, id, files)
+                } else {
+                    ResidentApi.download(current, id, download, files)
+                    detail.request
+                }
+            } catch (error: ApiError) {
+                throw error
+            } catch (_: SecurityException) {
+                throw ApiError(R.string.file_error)
+            } catch (_: IOException) {
+                throw ApiError(R.string.file_error)
             }
         }
-        if (session === current) screen = Screen.Detail(form.login, saved)
+    }
+
+    private fun changeDetail(
+        progress: Int = R.string.saving,
+        notice: Int? = null,
+        change: (Session, Int) -> RequestDetail,
+    ) {
+        val detail = screen as? Screen.Detail ?: return
+        val id = detail.request.summary.id
+        runRequest(id, progress = progress) {
+            val current = session ?: throw ApiError(R.string.expired)
+            val updated = withContext(Dispatchers.IO) { change(current, id) }
+            if (session === current) {
+                screen = Screen.Detail(detail.login, updated, notice)
+            }
+        }
     }
 
     fun openLatest(form: Screen.DraftForm) = runRequest(form = form) {
@@ -204,14 +282,24 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     private fun runRequest(
         requestId: Int? = null,
         form: Screen.DraftForm? = null,
+        progress: Int = R.string.checking,
         block: suspend () -> Unit,
     ) {
         if (busy) return
         busy = true
+        val previous = screen
+        loadingMessage = progress
         screen = Screen.Loading
         fun fail(error: ApiError) {
             // Таймер мог завершить сессию, пока сервер готовил ответ.
-            if (form != null && !signedIn) return
+            if ((form != null || previous is Screen.Detail) && !signedIn) return
+            if (previous is Screen.Detail &&
+                error.messageId in listOf(R.string.file_error, R.string.file_large)
+            ) {
+                val message = error.reason ?: getApplication<Application>().getString(error.messageId)
+                screen = previous.copy(error = message, notice = null)
+                return
+            }
             screen = form?.copy(
                 error = error.messageId,
                 locationError = error.locationError,

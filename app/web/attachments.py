@@ -92,6 +92,15 @@ def attachment_response(
     )
 
 
+def form_upload(form: FormData) -> Upload | None:
+    file = form.get("file")
+    return (
+        Upload(file.file, file.filename, file.size)
+        if isinstance(file, UploadFile)
+        else None
+    )
+
+
 @router.post("/resident/requests/{request_id}/attachments")
 def upload_attachment(
     request: Request,
@@ -103,19 +112,13 @@ def upload_attachment(
     account = require_account(
         request, db, Role.RESIDENT, csrf if isinstance(csrf, str) else ""
     )
-    file = form.get("file")
-    upload = (
-        Upload(file.file, file.filename, file.size)
-        if isinstance(file, UploadFile)
-        else None
-    )
     try:
         attachments.add_attachment(
             db,
             account.user,
             request_id,
             request.app.state.settings.attachments_dir,
-            upload,
+            form_upload(form),
         )
     except AttachmentError as error:
         return detail_response(
