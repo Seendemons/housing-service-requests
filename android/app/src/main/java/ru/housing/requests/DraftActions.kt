@@ -25,21 +25,22 @@ fun DraftActions(item: RequestDetail, account: AccountViewModel) {
             Review.Ready -> R.string.ai_ready
             Review.Unavailable -> R.string.ai_failed
         }
-        Text(stringResource(message))
+        Caption(stringResource(message))
         item.questions.forEach { Text("• $it", fontWeight = FontWeight.Medium) }
         if (item.review == Review.Unchecked || manual) {
-            Button(account::check, Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
+            Button(account::check, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = MaterialTheme.shapes.medium) {
                 Text(stringResource(if (manual) R.string.retry_ai else R.string.check_ai))
             }
         }
         if (item.review == Review.NeedsDetails) {
-            Button({ account.openEditDraft(item) }, Modifier.fillMaxWidth()) {
+            Button({ account.openEditDraft(item) }, Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                shape = MaterialTheme.shapes.medium) {
                 Text(stringResource(R.string.complete_draft))
             }
         }
         if (item.review == Review.Ready || manual) {
             Text(stringResource(R.string.send_warning), style = MaterialTheme.typography.bodyMedium)
-            Button({ confirm = true }, Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
+            Button({ confirm = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = MaterialTheme.shapes.medium) {
                 Text(stringResource(submitLabel))
             }
         }
@@ -70,10 +71,12 @@ fun DeleteDraft(account: AccountViewModel) {
 private fun Confirmation(label: Int, message: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(label)) },
+        title = { Text(stringResource(label), style = MaterialTheme.typography.titleLarge) },
         text = { Text(message) },
         dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
-        confirmButton = { Button(onConfirm) { Text(stringResource(label)) } },
+        confirmButton = {
+            Button(onConfirm, shape = MaterialTheme.shapes.medium) { Text(stringResource(label)) }
+        },
     )
 }
 
@@ -95,7 +98,7 @@ fun Attachments(item: RequestDetail, account: AccountViewModel) {
     var removing by remember { mutableStateOf<Attachment?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.attachments), style = MaterialTheme.typography.titleLarge)
-        if (item.attachments.isEmpty()) Text(stringResource(R.string.no_files))
+        if (item.attachments.isEmpty()) Caption(stringResource(R.string.no_files))
         item.attachments.forEach { file ->
             Text(file.name, fontWeight = FontWeight.Medium)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -115,10 +118,10 @@ fun Attachments(item: RequestDetail, account: AccountViewModel) {
             }
         }
         if (draft && item.attachments.size < 3) {
-            Text(stringResource(R.string.file_hint), style = MaterialTheme.typography.bodyMedium)
+            Caption(stringResource(R.string.file_hint))
             OutlinedButton(
                 { open.launch(arrayOf("image/jpeg", "image/png", "video/mp4")) },
-                Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+                Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = MaterialTheme.shapes.medium,
             ) { Text(stringResource(R.string.add_file)) }
         } else if (draft) Text(stringResource(R.string.file_limit))
     }

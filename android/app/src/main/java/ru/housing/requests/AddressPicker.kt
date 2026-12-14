@@ -12,7 +12,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -40,9 +42,9 @@ fun AddressPicker(selected: House?, account: AccountViewModel, choose: (House?) 
     }
     Column {
         selected?.let { Text(it.address, style = MaterialTheme.typography.titleMedium) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val available = !houses.isNullOrEmpty()
-            OutlinedButton({ listOpen = true }, enabled = available) {
+            OutlinedButton({ listOpen = true }, enabled = available, shape = MaterialTheme.shapes.medium) {
                 Text(stringResource(R.string.houses))
             }
             TextButton({ mapOpen = true }, enabled = available) {
@@ -61,14 +63,25 @@ fun AddressPicker(selected: House?, account: AccountViewModel, choose: (House?) 
     if (listOpen) {
         AlertDialog(
             onDismissRequest = { listOpen = false },
-            title = { Text(stringResource(R.string.houses)) },
+            title = { Text(stringResource(R.string.houses), style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    options.forEach { house ->
-                        TextButton({
-                            listOpen = false
-                            choose(house)
-                        }, Modifier.fillMaxWidth()) { Text(house.address) }
+                    options.forEachIndexed { index, house ->
+                        if (index > 0) HorizontalDivider()
+                        TextButton(
+                            onClick = {
+                                listOpen = false
+                                choose(house)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MaterialTheme.shapes.medium,
+                        ) {
+                            Text(
+                                house.address,
+                                modifier = Modifier.fillMaxWidth(),
+                                style = MaterialTheme.typography.bodyLarge.copy(lineBreak = LineBreak.Heading),
+                            )
+                        }
                     }
                 }
             },
@@ -126,7 +139,7 @@ private fun HouseMap(
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding().padding(12.dp)) {
                 Text(stringResource(message), Modifier.padding(bottom = 8.dp))
-                MapView(Modifier.weight(1f).fillMaxWidth(), houses, selected, ::select) {
+                MapView(Modifier.weight(1f).fillMaxWidth().clip(MaterialTheme.shapes.large), houses, selected, ::select) {
                     message = R.string.map_error
                 }
                 TextButton(onClose, Modifier.fillMaxWidth()) { Text(stringResource(R.string.cancel)) }
@@ -141,7 +154,7 @@ private fun HouseMap(
                 TextButton({ candidate = null }) { Text(stringResource(R.string.cancel)) }
             },
             confirmButton = {
-                Button({ choose(house) }) { Text(stringResource(R.string.choose_house)) }
+                Button({ choose(house) }, shape = MaterialTheme.shapes.medium) { Text(stringResource(R.string.choose_house)) }
             },
         )
     }
