@@ -9,80 +9,77 @@
 {% endblock %}
 
 {% block content %}
-<div class="draft-page">
-    {% include "_account_header.html" %}
-    <main class="draft-panel">
-        <h1>{% if edit_id %}Редактировать черновик № {{ edit_id }}{% else %}Создать черновик{% endif %}</h1>
-        {% if errors.get('conflict') %}
-        <p class="draft-error" role="alert">{{ errors.conflict }}</p>
-        <p class="draft-note" id="draft-help">Скопируйте нужный текст из полей ниже и <a href="/resident/requests/{{ edit_id }}/edit">откройте актуальную версию</a>.</p>
-        {% else %}
-        <p class="draft-note" id="draft-help">{% if edit_id %}Изменения сохранятся в черновике. Он ещё не будет передан диспетчеру.{% else %}Сохранение создаст черновик. Он ещё не будет передан диспетчеру.{% endif %}</p>
+<main class="container editor panel">
+    <h1>{% if edit_id %}Редактировать черновик № {{ edit_id }}{% else %}Создать черновик{% endif %}</h1>
+    {% if errors.get('conflict') %}
+    <p class="draft-error" role="alert">{{ errors.conflict }}</p>
+    <p class="draft-note" id="draft-help">Скопируйте нужный текст из полей ниже и <a href="/resident/requests/{{ edit_id }}/edit">откройте актуальную версию</a>.</p>
+    {% else %}
+    <p class="draft-note" id="draft-help">{% if edit_id %}Изменения сохранятся в черновике. Он ещё не будет передан диспетчеру.{% else %}Сохранение создаст черновик. Он ещё не будет передан диспетчеру.{% endif %}</p>
+    {% endif %}
+    <form class="draft-form" method="post" action="/resident/requests{% if edit_id %}/{{ edit_id }}/edit{% endif %}" aria-describedby="draft-help">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        {% if edit_id %}
+        <input type="hidden" name="text_revision" value="{{ text_revision }}">
         {% endif %}
-        <form class="draft-form" method="post" action="/resident/requests{% if edit_id %}/{{ edit_id }}/edit{% endif %}" aria-describedby="draft-help">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            {% if edit_id %}
-            <input type="hidden" name="text_revision" value="{{ text_revision }}">
+        <div class="draft-field">
+            <label for="map-address">Адрес дома</label>
+            <select id="map-address" name="map_address_id"{% if errors.get('map_address_id') %} aria-invalid="true" aria-describedby="map-address-error"{% endif %}>
+                <option value="">Ввести вручную</option>
+                {% for address_id, place in map_addresses.items() %}
+                <option value="{{ address_id }}" data-latitude="{{ place.latitude }}" data-longitude="{{ place.longitude }}"{% if address_id == map_address_id %} selected{% endif %}>{{ place.street_address }}</option>
+                {% endfor %}
+                <option id="found-address" value="{{ found_address_id }}"{% if found_address %} data-latitude="{{ found_address.latitude }}" data-longitude="{{ found_address.longitude }}" selected{% else %} hidden disabled{% endif %}>{% if found_address %}{{ found_address.address }}{% endif %}</option>
+            </select>
+            <input type="hidden" id="address-token" name="address_token" value="{{ address_token }}">
+            {% if errors.get('map_address_id') %}
+            <p class="draft-error" id="map-address-error" role="alert">{{ errors.map_address_id }}</p>
             {% endif %}
-            <div class="draft-field">
-                <label for="map-address">Адрес дома</label>
-                <select id="map-address" name="map_address_id"{% if errors.get('map_address_id') %} aria-invalid="true" aria-describedby="map-address-error"{% endif %}>
-                    <option value="">Ввести вручную</option>
-                    {% for address_id, place in map_addresses.items() %}
-                    <option value="{{ address_id }}" data-latitude="{{ place.latitude }}" data-longitude="{{ place.longitude }}"{% if address_id == map_address_id %} selected{% endif %}>{{ place.street_address }}</option>
-                    {% endfor %}
-                    <option id="found-address" value="{{ found_address_id }}"{% if found_address %} data-latitude="{{ found_address.latitude }}" data-longitude="{{ found_address.longitude }}" selected{% else %} hidden disabled{% endif %}>{% if found_address %}{{ found_address.address }}{% endif %}</option>
-                </select>
-                <input type="hidden" id="address-token" name="address_token" value="{{ address_token }}">
-                {% if errors.get('map_address_id') %}
-                <p class="draft-error" id="map-address-error" role="alert">{{ errors.map_address_id }}</p>
-                {% endif %}
-                <details id="address-map-panel" hidden>
-                    <summary>Выбрать на карте</summary>
-                    <p class="draft-hint" id="address-map-help">
-                        Меняйте масштаб колёсиком мыши или кнопками + и −.
-                        Перетаскивайте карту левой кнопкой мыши. Нажмите на дом и подтвердите адрес.
-                    </p>
-                    <div id="address-map" tabindex="0" role="region" aria-label="Карта домов" aria-describedby="address-map-help"></div>
-                    <div id="address-map-popup" role="group" aria-labelledby="address-map-popup-label" hidden>
-                        <button id="address-map-close" type="button" aria-label="Закрыть подсказку">×</button>
-                        <p id="address-map-popup-label"></p>
-                        <button id="address-map-confirm" class="draft-button" type="button">Выбрать этот адрес</button>
-                    </div>
-                    <p class="draft-hint" id="address-map-message" role="status"></p>
-                    <p class="draft-hint" id="address-map-tiles" hidden>Подложка карты загружается не полностью. Можно выбрать дом из списка или ввести адрес вручную.</p>
-                </details>
-            </div>
-            <div class="draft-field">
-                {% set manual_address = not found_address and map_address_id not in map_addresses %}
-                {% set address_placeholder = 'Улица, дом, подъезд, этаж' %}
-                {% set details_placeholder = 'Подъезд, этаж' %}
-                <label for="location">Местоположение</label>
-                <p class="draft-hint" id="location-hint">Если дом не выбран, введите адрес. При необходимости укажите подъезд и этаж. До 255 символов.</p>
-                <input type="text" id="location" name="location" value="{{ location }}"
-                       placeholder="{{ address_placeholder if manual_address else details_placeholder }}"
-                       data-address-placeholder="{{ address_placeholder }}" data-details-placeholder="{{ details_placeholder }}"
-                       {% if manual_address %}required{% endif %} maxlength="255"
-                       aria-describedby="location-hint{% if errors.get('location') %} location-error{% endif %}"{% if errors.get('location') %} aria-invalid="true"{% endif %}>
-                {% if errors.get('location') %}
-                <p class="draft-error" id="location-error" role="alert">{{ errors.location }}</p>
-                {% endif %}
-            </div>
-            <div class="draft-field">
-                <label for="description">Описание проблемы</label>
-                <p class="draft-hint" id="description-hint">Опишите, что случилось, где именно и когда вы это заметили. До 10 000 символов.</p>
-                <textarea id="description" name="description" required maxlength="10000" rows="7" aria-describedby="description-hint{% if errors.get('description') %} description-error{% endif %}"{% if errors.get('description') %} aria-invalid="true"{% endif %}>{{ description }}</textarea>
-                {% if errors.get('description') %}
-                <p class="draft-error" id="description-error" role="alert">{{ errors.description }}</p>
-                {% endif %}
-            </div>
-            <div class="draft-actions">
-                {% if not errors.get('conflict') %}
-                <button class="draft-button" type="submit">{% if edit_id %}Сохранить изменения{% else %}Сохранить черновик{% endif %}</button>
-                {% endif %}
-                <a href="/resident{% if edit_id %}/requests/{{ edit_id }}{% endif %}">Отмена</a>
-            </div>
-        </form>
-    </main>
-</div>
+            <details id="address-map-panel" hidden>
+                <summary>Выбрать на карте</summary>
+                <p class="draft-hint" id="address-map-help">
+                    Меняйте масштаб колёсиком мыши или кнопками + и −.
+                    Перетаскивайте карту левой кнопкой мыши. Нажмите на дом и подтвердите адрес.
+                </p>
+                <div id="address-map" tabindex="0" role="region" aria-label="Карта домов" aria-describedby="address-map-help"></div>
+                <div id="address-map-popup" role="group" aria-labelledby="address-map-popup-label" hidden>
+                    <button id="address-map-close" type="button" aria-label="Закрыть подсказку">×</button>
+                    <p id="address-map-popup-label"></p>
+                    <button id="address-map-confirm" class="draft-button" type="button">Выбрать этот адрес</button>
+                </div>
+                <p class="draft-hint" id="address-map-message" role="status"></p>
+                <p class="draft-hint" id="address-map-tiles" hidden>Подложка карты загружается не полностью. Можно выбрать дом из списка или ввести адрес вручную.</p>
+            </details>
+        </div>
+        <div class="draft-field">
+            {% set manual_address = not found_address and map_address_id not in map_addresses %}
+            {% set address_placeholder = 'Улица, дом, подъезд, этаж' %}
+            {% set details_placeholder = 'Подъезд, этаж' %}
+            <label for="location">Местоположение</label>
+            <p class="draft-hint" id="location-hint">Если дом не выбран, введите адрес. При необходимости укажите подъезд и этаж. До 255 символов.</p>
+            <input type="text" id="location" name="location" value="{{ location }}"
+                   placeholder="{{ address_placeholder if manual_address else details_placeholder }}"
+                   data-address-placeholder="{{ address_placeholder }}" data-details-placeholder="{{ details_placeholder }}"
+                   {% if manual_address %}required{% endif %} maxlength="255"
+                   aria-describedby="location-hint{% if errors.get('location') %} location-error{% endif %}"{% if errors.get('location') %} aria-invalid="true"{% endif %}>
+            {% if errors.get('location') %}
+            <p class="draft-error" id="location-error" role="alert">{{ errors.location }}</p>
+            {% endif %}
+        </div>
+        <div class="draft-field">
+            <label for="description">Описание проблемы</label>
+            <p class="draft-hint" id="description-hint">Опишите, что случилось, где именно и когда вы это заметили. До 10 000 символов.</p>
+            <textarea id="description" name="description" required maxlength="10000" rows="7" aria-describedby="description-hint{% if errors.get('description') %} description-error{% endif %}"{% if errors.get('description') %} aria-invalid="true"{% endif %}>{{ description }}</textarea>
+            {% if errors.get('description') %}
+            <p class="draft-error" id="description-error" role="alert">{{ errors.description }}</p>
+            {% endif %}
+        </div>
+        <div class="draft-actions">
+            {% if not errors.get('conflict') %}
+            <button class="draft-button" type="submit">{% if edit_id %}Сохранить изменения{% else %}Сохранить черновик{% endif %}</button>
+            {% endif %}
+            <a href="/resident{% if edit_id %}/requests/{{ edit_id }}{% endif %}">Отмена</a>
+        </div>
+    </form>
+</main>
 {% endblock %}

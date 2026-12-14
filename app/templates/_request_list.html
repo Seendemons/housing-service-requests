@@ -1,0 +1,31 @@
+{% if service_requests %}
+<div class="list-heading" aria-hidden="true">
+    <span>Номер</span><span>Местоположение</span><span>Статус</span>
+</div>
+<ul class="draft-list">
+    {% for item in service_requests %}
+    <li>
+        <a href="/{{ user.role.value }}/requests/{{ item.id }}" data-status="{{ item.status.value }}">
+            <span class="number">{% if item.status.value == 'draft' %}Черновик{% else %}Заявка{% endif %} № {{ item.id }}</span>
+            <span class="location">{{ item.display_location }}</span>
+            <span class="draft-status">{{ status_labels[item.status] }}</span>
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+        </a>
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<div class="draft-empty">
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M5 3h10l4 4v14H5zM14 3v5h5M9 12h6m-6 4h4"/>
+    </svg>
+    {% if user.role.value == 'resident' %}
+    <p>У вас пока нет заявок.</p>
+    Создайте черновик, чтобы описать проблему в доме.
+    {% elif selected_status %}
+    <p>Заявок с выбранным статусом пока нет.</p>
+    {% else %}
+    <p>Отправленных заявок пока нет.</p>
+    {% endif %}
+</div>
+{% endif %}

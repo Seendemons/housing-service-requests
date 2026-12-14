@@ -3,12 +3,15 @@
 {% block title %}Кабинет диспетчера — Жилищная служба{% endblock %}
 
 {% block content %}
-<div class="draft-page">
-    {% include "_account_header.html" %}
-    <main class="draft-panel">
+<main class="container dashboard">
+    <div class="skyline banner">
         <h1>Заявки жителей</h1>
-        <p class="draft-note">Здесь отправленные заявки. Откройте карточку, чтобы прочитать описание и историю.</p>
-        <p><a href="/dispatcher/analytics">Аналитика</a></p>
+        <div class="analytics-link">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M9 15v-4m5 4V5m5 10V8"/></svg>
+            <a href="/dispatcher/analytics">Аналитика</a>
+        </div>
+    </div>
+    <div class="panel">
         <form class="request-filter" method="get" action="/dispatcher">
             <label for="status">Статус заявки</label>
             <select id="status" name="status">
@@ -20,21 +23,7 @@
             <button class="draft-button" type="submit">Показать</button>
             <a href="/dispatcher">Сбросить фильтр</a>
         </form>
-        {% if service_requests %}
-        <ul class="draft-list">
-            {% for item in service_requests %}
-            <li>
-                <a href="/dispatcher/requests/{{ item.id }}">Заявка № {{ item.id }} — {{ item.display_location }}</a>
-                <span class="draft-status">{{ status_labels[item.status] }}</span>
-            </li>
-            {% endfor %}
-        </ul>
-        {% elif selected_status %}
-        <p class="draft-empty">Заявок с выбранным статусом пока нет.</p>
-        {% else %}
-        <p class="draft-empty">Отправленных заявок пока нет.</p>
-        {% endif %}
-        <p><a href="/">На главную</a></p>
-    </main>
-</div>
+        {% include "_request_list.html" %}
+    </div>
+</main>
 {% endblock %}

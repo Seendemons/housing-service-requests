@@ -1,10 +1,12 @@
-<header class="draft-header">
-    <a class="draft-brand" href="/">Жилищная служба</a>
-    <div class="draft-account">
-        <p>Логин: {{ user.login }} · Роль: {% if user.role.value == 'dispatcher' %}диспетчер{% else %}житель{% endif %}</p>
-        <form method="post" action="/logout">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <button class="draft-logout" type="submit">Выйти</button>
-        </form>
-    </div>
-</header>
+<div class="account">
+    <p><span class="sr-only">Логин: </span><strong>{{ user.login }}</strong><span class="sr-only"> · </span><span class="role">Роль: {% if user.role.value == 'dispatcher' %}диспетчер{% else %}житель{% endif %}</span></p>
+    <form method="post" action="/logout">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="secondary" type="submit">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5m5-13 5 5-5 5m5-5H9"/>
+            </svg>
+            Выйти
+        </button>
+    </form>
+</div>

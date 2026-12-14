@@ -3,11 +3,13 @@
 {% block title %}{{ title }}{% endblock %}
 
 {% block content %}
-<div class="draft-page">
-    <main class="draft-panel">
+<main class="container welcome">
+    <div class="skyline intro">
         <h1>{{ title }}</h1>
-        <p class="draft-note">Сообщайте о проблемах в доме и следите за выполнением заявок.</p>
-        <a class="draft-button" href="/login">Перейти в личный кабинет</a>
-    </main>
-</div>
+        <p>Сообщайте о проблемах в доме и следите за выполнением заявок.</p>
+        <a class="draft-button" href="/login">Перейти в личный кабинет
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg>
+        </a>
+    </div>
+</main>
 {% endblock %}

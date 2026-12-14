@@ -3,22 +3,21 @@
 {% block title %}Аналитика заявок — Жилищная служба{% endblock %}
 
 {% block content %}
-<div class="draft-page">
-    {% include "_account_header.html" %}
-    <main class="draft-panel analytics">
-        <p class="analytics-back"><a href="/dispatcher">К списку заявок</a></p>
-        <h1>Аналитика заявок</h1>
+<main class="container analytics">
+    <p class="back"><a href="/dispatcher">К списку заявок</a></p>
+    <h1>Аналитика заявок</h1>
 
-        <h2>Заявки по текущим статусам</h2>
-        <dl class="analytics-totals">
-            {% for status, count in analytics.status_counts.items() %}
-            <div>
-                <dt>{{ status_labels[status] }}</dt>
-                <dd>{{ count }}</dd>
-            </div>
-            {% endfor %}
-        </dl>
+    <h2>Заявки по текущим статусам</h2>
+    <dl class="analytics-totals">
+        {% for status, count in analytics.status_counts.items() %}
+        <div data-status="{{ status.value }}">
+            <dt>{{ status_labels[status] }}</dt>
+            <dd>{{ count }}</dd>
+        </div>
+        {% endfor %}
+    </dl>
 
+    <section class="panel">
         <h2>Поступления и закрытия по дням</h2>
         <p class="analytics-period">
             {{ analytics.days[0].day.strftime('%d.%m.%Y') }} — {{ analytics.days[-1].day.strftime('%d.%m.%Y') }}
@@ -74,9 +73,11 @@
         <p class="draft-empty">За этот период заявок не поступало и не закрывалось.</p>
         {% endif %}
 
+    </section>
+    <section class="panel">
         <h2>Среднее время закрытия</h2>
         <p class="analytics-average">{{ analytics.closing_time_label }}</p>
         <p class="draft-hint">От отправки до закрытия. Учитываются заявки, закрытые за указанный период.</p>
-    </main>
-</div>
+    </section>
+</main>
 {% endblock %}

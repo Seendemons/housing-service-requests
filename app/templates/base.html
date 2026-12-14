@@ -4,10 +4,20 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}Жилищная служба{% endblock %}</title>
+    <link rel="icon" href="{{ url_for('static', path='/mark.svg') }}">
     <link rel="stylesheet" href="{{ url_for('static', path='/styles.css') }}">
     {% block head %}{% endblock %}
 </head>
 <body>
+    <header class="site-header">
+        <div class="container">
+            <a class="brand" href="/">
+                <img src="{{ url_for('static', path='/mark.svg') }}" width="38" height="38" alt="">
+                Жилищная служба
+            </a>
+            {% if user %}{% include "_account_header.html" %}{% endif %}
+        </div>
+    </header>
     {% block content %}{% endblock %}
 </body>
 </html>

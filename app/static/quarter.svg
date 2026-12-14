@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 390" fill="none">
+  <defs>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#ffb459"/><stop offset="1" stop-color="#ffdf96"/>
+    </linearGradient>
+    <linearGradient id="wall" x2="0" y2="1">
+      <stop stop-color="#fff"/><stop offset="1" stop-color="#e4edff"/>
+    </linearGradient>
+    <linearGradient id="shade" x2="0" y2="1">
+      <stop stop-color="#5077f1"/><stop offset="1" stop-color="#2747bd"/>
+    </linearGradient>
+    <pattern id="windows" width="36" height="46" patternUnits="userSpaceOnUse">
+      <path fill="#3455b7" d="M10 12h15v23H10z"/>
+      <path fill="#779bff" d="M13 15h12v20H13z"/>
+      <path stroke="#fff" stroke-width="2" d="M20 12v23"/>
+    </pattern>
+    <pattern id="side" width="31" height="46" patternUnits="userSpaceOnUse">
+      <path fill="#183c9d" d="M10 12h11v23H10z"/>
+      <path fill="#365ac2" d="M13 16h8v19h-8z"/>
+    </pattern>
+    <pattern id="balcony" width="56" height="46" patternUnits="userSpaceOnUse">
+      <path fill="#163480" d="M0 0h56v46H0z"/>
+      <path fill="#507aea" d="M6 9h19v31H6zM28 9h17v31H28z"/>
+      <path fill="#91b0ff" d="M0 28h56v18H0z"/>
+      <path fill="#dbe8ff" d="M0 40h56v6H0z"/>
+    </pattern>
+    <g id="tree">
+      <path fill="currentColor" d="M0 0C-44 0-36-58-21-93-7-126 9-121 20-95 39-49 43 0 0 0Z"/>
+      <path stroke="#152f79" stroke-width="3" stroke-linecap="round" d="M0 37V-76m0 51 17-17M0-39l-14-14"/>
+    </g>
+    <g id="lamp" stroke="#193071" stroke-width="4">
+      <path d="M0 0v-104q0-16 16-16h18"/>
+      <path fill="#193071" d="M17-119q10-10 20 0z"/>
+    </g>
+  </defs>
+  <circle cx="223" cy="154" r="75" fill="url(#sun)"/>
+  <path fill="#fff" d="M21 176h206q-8-17-36-16-20-27-55-15-31-47-71 10-34-2-44 21ZM476 102h240q-7-17-42-24-24-50-66-19-48-11-62 24-54-1-70 19Z"/>
+  <path stroke="#183577" stroke-width="3" stroke-linecap="round" d="M79 101q12-2 18 7 4-11 17-14m-3-24q8-1 15 5 2-7 12-10m-5 44q8-2 14 4 3-7 11-9"/>
+  <path fill="#c5d9ff" d="M45 390v-92h31v-44h38v-31h70v-35h29v-20h84v222zm410 0V154h66v-26h54v73h36v-78h64v115h25v152z"/>
+  <path fill="#a9c5ff" d="M90 390V282h53v-34h50v142zm440 0V234h50v-71h61v111h59v116z"/>
+  <!-- Дальний корпус -->
+  <g transform="translate(180 222) skewY(-12)">
+    <path fill="#abc6ff" d="M0 0h180v230H0z"/>
+    <path fill="url(#windows)" d="M0 0h180v230H0z"/>
+    <path fill="#fff" d="M-3-5h183v8H-3z"/>
+  </g>
+  <path fill="#4364c8" d="m180 222-47 20v148h47z"/>
+  <!-- Высотный дом -->
+  <path fill="#2347ab" d="M381 91V48l58-13 55 20v47z"/>
+  <path fill="#87aafa" d="M381 91V48l58-13v57z"/>
+  <path stroke="#223c82" stroke-width="3" d="M460 58V17m-13 10h26m-26 8h26"/>
+  <g transform="translate(287 97) skewY(-12)">
+    <path fill="url(#wall)" d="M0 0h172v350H0z"/>
+    <path fill="url(#windows)" d="M3 0h108v350H3z"/>
+    <path fill="url(#balcony)" d="M112 0h56v350h-56z"/>
+    <path fill="#fff" d="M-4-7h176v10H-4z"/>
+    <path fill="#ffd174" d="M46 58h15v23H46zm36 92h15v23H82z"/>
+  </g>
+  <g transform="translate(459 60) skewY(21)">
+    <path fill="url(#shade)" d="M0-6h93v360H0z"/>
+    <path fill="url(#side)" d="M0 0h93v350H0z"/>
+    <path fill="#213c94" d="M0-7h97V3H0z"/>
+    <path fill="#ffc56d" d="M41 104h11v23H41z"/>
+  </g>
+  <!-- Ближний корпус -->
+  <g transform="translate(407 236) skewY(-12)">
+    <path fill="url(#wall)" d="M0 0h210v230H0z"/>
+    <path fill="url(#windows)" d="M0 0h210v230H0z"/>
+    <path fill="url(#balcony)" d="M56 0h56v230H56z"/>
+    <path fill="#fff" d="M-4-7h214V3H-4z"/>
+    <path fill="#ffbf61" d="M154 58h15v23h-15z"/>
+  </g>
+  <g transform="translate(617 191) skewY(21)">
+    <path fill="url(#shade)" d="M0-7h93v220H0z"/>
+    <path fill="url(#side)" d="M0 0h93v220H0z"/>
+    <path fill="#203f9a" d="M0-7h93V3H0z"/>
+  </g>
+  <path fill="#648bed" d="M0 390q24-32 59-28 22-39 73-22 39-60 96 8 32-25 77 42z"/>
+  <use href="#tree" transform="translate(120 368) scale(.73)" color="#3156c9"/>
+  <use href="#tree" transform="translate(247 355) scale(1.3 1.18)" color="#527cf2"/>
+  <use href="#tree" transform="translate(300 370) scale(.8)" color="#2449b6"/>
+  <use href="#lamp" transform="translate(179 390)"/>
+  <use href="#lamp" transform="translate(497 396) scale(.83)"/>
+  <use href="#tree" transform="translate(624 350) scale(1.13 1.36)" color="#466cec"/>
+  <use href="#tree" transform="translate(677 368) scale(1.2)" color="#193c9f"/>
+  <path fill="#183582" d="M51 390q34-30 74-13 27-33 69-2 17-44 75-13 42-34 80 5 47-12 65 23zm462 0q18-45 67-38 37-52 95-9l25-4v51z"/>
+</svg>
